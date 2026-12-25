@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>深海夺金 · 好友捕鱼</title><meta name="theme-color" content="#062b49">
+<link rel="icon" href="f0.webp"><link rel="stylesheet" href="ui.css">
+</head><body>
+<main id="sea">
+<canvas id="ocean" aria-label="点击鱼群下钩，再按收网抢鱼"></canvas>
+<header>
+<h1><img src="f0.webp" alt=""><span>深海<b>夺金</b></span></h1>
+<div id="clock"><div><i data-icon="time"></i><strong id="time">05:00</strong></div><small id="mode">单人练习</small></div>
+<nav><button id="online" class="gold" aria-label="好友联机"><i data-icon="group"></i><span>好友联机</span></button>
+<button id="mic" class="circle" hidden title="开麦"></button>
+<button id="music" class="circle" title="背景音乐"></button><button id="sound" class="circle" title="音效"></button>
+<button id="help" class="circle" title="游戏说明"><i data-icon="help"></i></button></nav>
+</header>
+<button id="ranks" class="glass"><b><i data-icon="cup"></i> 渔获榜 <small id="count"></small></b><div id="rows"></div></button>
+<div id="signals"><button id="lines" hidden></button><button id="exit" hidden>退出房间</button></div>
+<div id="notice" role="status"></div>
+<div id="tips"></div>
+<div id="base"><img id="gun" src="launcher.webp" alt="抛钩炮台"></div>
+<div id="catch" class="glass"><div class="medal"><i data-icon="hook"></i></div><div><small>我的渔获 <em id="haul">0 尾</em></small><strong><i class="coin"></i><span id="score">0</span></strong></div></div>
+<button id="book" class="circle" title="鱼类图鉴"><i data-icon="book"></i></button>
+<div id="powers"></div>
+<button id="pull" aria-label="收网"><i data-icon="net"></i><b>收网</b><span id="cool"></span></button>
+</main>
+<div id="modal" hidden><section role="dialog" aria-modal="true" id="panel"></section></div>
+<div id="toast" role="status"></div>
+<script src="mqtt.min.js"></script><script src="sim.js"></script><script src="voice.js"></script><script src="net.js"></script><script src="paint.js"></script><script src="ui.js"></script>
+</body></html>
