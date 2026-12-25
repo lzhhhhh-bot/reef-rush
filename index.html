@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>深海夺金 · 好友捕鱼</title><meta name="theme-color" content="#062b49">
-<link rel="icon" href="f0.webp"><link rel="stylesheet" href="ui.css?v=claw2">
+<link rel="icon" href="f0.webp"><link rel="stylesheet" href="ui.css?v=fest1">
 </head><body>
 <main id="sea">
 <canvas id="ocean" aria-label="看准摆角，轻点海面出钩"></canvas>
@@ -21,9 +21,12 @@
 <div id="catch" class="glass"><div class="medal"><i data-icon="hook"></i></div><div><small>我的渔获 <em id="haul">0 尾</em></small><strong><i class="coin"></i><span id="score">0</span></strong></div></div>
 <button id="book" class="circle" title="鱼类图鉴"><i data-icon="book"></i></button>
 <div id="powers"></div>
+<div id="bulletins"><span id="wave"></span><span id="wanted"></span><span id="statusFx"></span></div>
+<div id="feed" hidden></div>
+<section id="tray" hidden><button id="fold" aria-label="收起">×</button><b id="trayHead"></b><div id="hint"></div><div id="trayBody"></div></section>
 <button id="pull" aria-label="出钩"><i data-icon="hook"></i><b>出钩</b></button>
 </main>
 <div id="modal" hidden><section role="dialog" aria-modal="true" id="panel"></section></div>
 <div id="toast" role="status"></div>
-<script src="mqtt.min.js"></script><script src="sim.js?v=claw2"></script><script src="voice.js"></script><script src="net.js?v=claw2"></script><script src="paint.js?v=claw2"></script><script src="ui.js?v=claw2"></script>
-</body></html>
+<script src="mqtt.min.js"></script><script src="tides.js?v=fest1"></script><script src="sim.js?v=fest1"></script><script src="voice.js"></script><script src="net.js?v=fest1"></script><script src="paint.js?v=fest1"></script><script src="ui.js?v=fest1"></script>
+<script src="festival.js?v=fest1"></script></body></html>

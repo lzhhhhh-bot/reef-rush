@@ -24,7 +24,7 @@ class Table {
   const bytes=s=>new TextEncoder().encode(s);
   const digest=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',bytes(s+this.code)));
   this.key=await crypto.subtle.importKey('raw',await digest('reef.secret.v1'),'AES-GCM',false,['encrypt','decrypt']);
-  this.topic='reefrush/claw2/'+Array.from((await digest('reef.topic.v1')).slice(0,16),v=>v.toString(16).padStart(2,'0')).join('');
+  this.topic='reefrush/tides3/'+Array.from((await digest('reef.topic.v1')).slice(0,16),v=>v.toString(16).padStart(2,'0')).join('');
   if(net!==this)return;
   for(const url of brokers){
    const c=mqtt.connect(url,{keepalive:15,queueQoSZero:false,clientId:'rr'+uid(),connectTimeout:11000,reconnectPeriod:4000,timerVariant:'native'});
@@ -114,7 +114,7 @@ class Table {
    a.hello=m.s;
    let dirty=!p||!a.online||a.mic!==m.mic;
    a.online=true;a.mic=!!m.mic;
-   if(!p||game.phase==='end'||game.phase==='lobby')a.inv=[0,1,2].map(i=>Math.min(99,Math.max(0,m.inv[i]|0)));
+   if(!p||game.phase==='end'||game.phase==='lobby')a.inv=[...goods(m.inv),...a.inv.slice(SHOP)];
    for(const c of m.commands)if(c.round===game.round&&c.n>a.ack){
     a.ack=c.n;action(a,c.cmd,c.arg);dirty=true
    }

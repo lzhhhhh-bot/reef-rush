@@ -100,7 +100,7 @@ function micUI(active,on,busy){
 Voice.init(micUI,toast,true);
 const clean=v=>[...String(v||'').replace(/[^\p{L}\p{N} _.-]/gu,'').trim()].slice(0,8).join('')||'渔友';
 function show(id,title,body,canClose=true){
- view=id;$('modal').hidden=false;
+ closeDeck();view=id;$('modal').hidden=false;
  $('panel').innerHTML=(canClose?'<button class="close" id="close" aria-label="关闭">×</button>':'')+'<h2>'+title+'</h2>'+body;
  $('panel').scrollTop=0;
  if(canClose)$('close').onclick=hide;
@@ -114,7 +114,7 @@ function rows(short=false){
   return '<div class="'+(short?'':'player')+(mine?' mine':'')+'"><i class="num" style="--accent:'+(mine?'#ffdb51':colors[p.seat])+'">'+(short?i+1:Number(p.seat)+1)+'</i><em>'+clean(p.name)+(mine&&net?' · 我':'')+'</em>'+
   (!short&&net&&p.id===game.host?'<small>房主</small>':'')+
   (!p.online?'<small>暂离</small>':p.mic?'<i title="开麦中">'+icon('mic')+'</i>':'')+
-  (!short&&p.ready?'<small>就绪</small>':'')+'<strong>'+Number(p.score)+'</strong></div>'
+  (!short&&p.ready?'<small>就绪</small>':'')+'<strong>'+Number(p.score)+'</strong></div>'+(!short&&game.phase==='end'?'<div class="tags">'+titles(p)+'</div>':'')
  }).join('')
 }
 function login(code=''){
@@ -157,11 +157,11 @@ function room(){
 }
 function shop(){
  const p=selfPlayer(),win=list()[0];
- show('shop','渔获结算','<p>第一名 · <b>'+clean(win.name)+'　'+Number(win.score)+'</b><br>你捕获 '+Number(p.haul)+' 尾，抢鱼 '+Number(p.steals)+' 次，已卖出 <b>+'+Number(p.score)+'</b></p><div id="who" class="list"></div><h3>补给商店　<b id="cash"></b></h3>'+
- items.map(([name,desc,cost,k,c],i)=>'<div class="store"><i style="color:'+c+'">'+icon(k)+'</i><div><b>'+name+'</b> × <span id="qty'+i+'"></span><small>'+desc+'</small></div><button id="buy'+i+'">'+cost+' 金</button></div>').join('')+
- '<p>下局手动使用，每种每局限用一次</p><button class="wide gold" id="next"></button>'+(net?'<div class="row"><button id="roomMic"></button><button id="quit">退出房间</button></div>':''),false);
+ show('shop','渔获结算',champion(win)+'<p>你捕获 '+Number(p.haul)+' 尾，抢鱼 '+Number(p.steals)+' 次'+(p.dividend?'，巨兽分红 '+p.dividend+' 金':'')+'，总收入 <b>+'+Number(p.score)+'</b></p><div id="who" class="list"></div><h3>补给商店　<b id="cash"></b></h3>'+
+ items.slice(0,SHOP).map(([name,desc,cost,k,c],i)=>'<div class="store"><i style="color:'+c+'">'+icon(k)+'</i><div><b>'+name+'</b> × <span id="qty'+i+'"></span><small>'+desc+'</small></div><button id="buy'+i+'">'+cost+' 金</button></div>').join('')+
+ '<p>商店道具每种每局限用一次，打捞道具已清空</p><button class="wide gold" id="next"></button>'+(net?'<div class="row"><button id="roomMic"></button><button id="quit">退出房间</button></div>':''),false);
  if(net){$('quit').onclick=askExit;Voice.sync(game,me)}
- items.forEach((item,i)=>$('buy'+i).onclick=()=>{
+ items.slice(0,SHOP).forEach((item,i)=>$('buy'+i).onclick=()=>{
   if(wallet.cash<item[2]||wallet.inv[i]>=99||p.ready)return;
   wallet.cash-=item[2];wallet.inv[i]++;persist();tone([620,950]);updateShop();net?.hello()
  });
@@ -175,12 +175,12 @@ function shop(){
 }
 function updateShop(){
  $('cash').textContent=wallet.cash+' 金';
- items.forEach((item,i)=>{
+ items.slice(0,SHOP).forEach((item,i)=>{
   $('qty'+i).textContent=wallet.inv[i];
   $('buy'+i).disabled=wallet.cash<item[2]||wallet.inv[i]>=99||selfPlayer().ready
  });
  const host=game.host===me,wait=Math.ceil((30000-Date.now()+game.endTime)/1000);
- const busy=host&&wait>0&&game.players.some(a=>a.id!==me&&!a.ai&&a.online&&!a.ready);
+ const busy=!!net&&host&&wait>0&&game.players.some(a=>a.id!==me&&!a.ai&&a.online&&!a.ready);
  $('next').disabled=busy||!host&&selfPlayer().ready;
  $('next').textContent=busy?'等待好友选购 · '+wait+' 秒':host?'再来一局':selfPlayer().ready?'等待房主开始':'已买好，准备下一局'
 }
@@ -188,20 +188,12 @@ function updateShop(){
 $('online').onclick=()=>net?room():login();
 $('lines').onclick=room;$('exit').onclick=askExit;
 $('ranks').onclick=()=>show('rank','渔获榜','<div id="who" class="list">'+rows()+'</div><p>编号对应捕鱼绳，按渔获总价排名</p>');
-$('book').onclick=()=>show('book','海洋图鉴','<div class="atlas">'+species.map((s,i)=>'<div><img src="f'+i+'.webp">'+s.name+'<b>'+s.value+' 金</b></div>').join('')+'</div>');
-$('help').onclick=()=>show('help','捕鱼玩法','<p><b>看准摆角出钩</b><br>金爪左右摆动。轻点海面任意位置、按「出钩」或空格，抓钩沿当前角度直行。碰到第一条鱼就夹住，触底或碰壁则空钩返回。</p><p><b>半路截鱼</b><br>大鱼回收得慢，预判对手的回收路线，直接钩中鱼就能抢走。靠近绞盘后不能再抢，拉回绞盘才计分。</p><p><b>卖鱼买道具</b><br>每局 5 分钟，结束后自动卖鱼，金币可购买下局使用的补给。金币和道具保存在本机。</p><p><b>好友房语音</b><br>点击麦克风开关语音，切到后台会闭麦。扬声器控制收听和音效，联网时请保持页面在前台。</p>');
-$('powers').innerHTML=items.map(([n,d,v,k,c],i)=>'<button class="skill" id="item'+i+'" style="--t:'+c+'" title="'+d+'"><i>'+icon(k)+'</i>'+n+'<small></small></button>').join('');
-items.forEach((it,i)=>$('item'+i).onclick=()=>{
- const p=selfPlayer();if(!p)return;
- if(p.used[i])return toast('这件道具本局已经使用');
- if(!wallet.inv[i])return toast(it[1]+'，结算后可在商店购买');
- if(!p.target)return toast('钩到鱼后才能使用');
- command('use',i)
-});
+$('book').onclick=()=>show('book','海洋图鉴','<div class="atlas">'+species.map((s,i)=>'<div><img src="f'+i+'.webp">'+s.name+'<b>'+(s.desc||s.value+' 金')+'</b></div>').join('')+'</div>');
+$('help').onclick=()=>show('help','捕鱼玩法','<p><b>看准摆角出钩</b><br>金爪左右摆动。轻点海面任意位置、按「出钩」或空格，抓钩沿当前角度直行。碰到第一条鱼就夹住，触底或碰壁则空钩返回。</p><p><b>半路截鱼</b><br>大鱼回收得慢，预判对手的回收路线，直接钩中鱼就能抢走。靠近绞盘后不能再抢，拉回绞盘才计分。</p><p><b>卖鱼买道具</b><br>每局 5 分钟，结束后自动卖鱼，金币可购买下局使用的补给。金币和道具保存在本机。</p><p><b>商备和打捞</b><br>商店道具跨局保留，每种每局限用一次。漂流瓶、末位救济发放当局道具，打捞背包每局清空。互动里可发嘲讽或投掷表情。</p><p><b>悬赏与决战</b><br>每分钟通缉榜首 30 秒，首位截走其渔获的玩家得 100 金，守住奖 200 金。全桌合击巨兽按贡献分奖，尾刀加 250 金。最后一分钟渔获涨价 50%，末 30 秒刷传说鱼。</p><p><b>好友房语音</b><br>点击麦克风开关语音，切到后台会闭麦。扬声器控制收听和音效，联网时请保持页面在前台。</p>');
 $('pull').onpointerdown=e=>{if(e.isPrimary&&e.button===0)cast()};
 $('pull').onclick=e=>{if(!e.detail)cast()};
 addEventListener('keydown',e=>{
- if(e.key==='Escape')$('close')?.click();
+ if(e.key==='Escape'){closeDeck();$('close')?.click()}
  if(e.code==='Space'&&!view&&!e.repeat){e.preventDefault();cast()}
 });
 function setHtml(id,s){const el=$(id);if(el&&el._prev!==s){el._prev=s;el.innerHTML=s}}
@@ -209,7 +201,7 @@ function hud(){
  const phase=game.phase,p=selfPlayer(),multi=!!net;
  const speaking=micOn||game.players.some(a=>a.mic&&a.online);if(speaking!==ducked){ducked=speaking;volume()}
  if(phase!==lastPhase||game.round!==lastRound){
-  lastPhase=phase;lastRound=game.round;noticed.clear();$('notice').textContent='';
+  closeDeck();lastPhase=phase;lastRound=game.round;noticed.clear();$('notice').textContent='';
   if(phase==='joining'){
    show('joining','正在加入好友房','<p id="status">正在连接渔场…</p><button class="wide" id="cancel">取消</button>',false);$('cancel').onclick=leave
   }else if(phase==='lobby')room();
@@ -245,16 +237,11 @@ function hud(){
  }
  const f=target(p),h=visualHook(p,t);
  const busy=!!h;
- const status=f?species[f.k].name+' · '+(p.until[1]>t?'护钩中':f.stolen?'截获回收':'回收中'):h?.speed>0?'出钩中':p.lost&&t-p.lost<1250?'鱼被截走了！':busy?'空钩回收':'看准摆角 · 轻点出钩';
+ const status=f?(f.loot?items[f.loot][0]:species[f.k].name)+' · '+(protectedAt(p,t)?'护钩中':f.stolen?'截获回收':'回收中'):h?.speed>0?'出钩中':p.lost&&t-p.lost<1250?'鱼被截走了！':busy?'空钩回收':'看准摆角 · 轻点出钩';
  $('tips').textContent=phase==='idle'?'看准摆角 · 轻点海面出钩':phase!=='play'?'':net&&game.host!==me&&Date.now()-net.lastState>2600?'正在恢复连接…':status;
  $('pull').disabled=busy;
  $('pull').querySelector('b').textContent=busy?h.speed>0?'放线':'回收':'出钩';
- items.forEach((_,i)=>{
-  const b=$('item'+i),active=p.until[i]>t;
-  b.classList.toggle('active',active);
-  b.querySelector('small').textContent=active?i===2?'×2':Math.ceil((p.until[i]-t)/1000)+'s':wallet.inv[i]
- })
+ festivalHud(p,t)
 }
 setInterval(()=>{tick();net?.pulse()},50);
-setInterval(hud,100);hud();requestAnimationFrame(draw);
-if(location.hash.startsWith('#join='))login(location.hash.slice(6));
+setInterval(hud,100);

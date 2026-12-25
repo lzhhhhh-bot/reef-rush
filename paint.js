@@ -41,12 +41,15 @@ function drawFish(o,now){
    sparkle(-dir*w*(u*1.04-.41),Math.sin(i*21+a)*h*.54,(1-u)*w*.036)
   }
  }
- if(locked&&locked.until[1]>game.ms)circle(0,0,w*.51,'#87ffc7',2);
+ if(locked&&protectedAt(locked,game.ms))circle(0,0,w*.51,'#87ffc7',2);
  ctx.save();ctx.scale(dir,1);ctx.rotate(Math.sin(a)*.062);
  ctx.drawImage(images[f.k],-w*.5,-h*.5,w*(1+.02*Math.cos(3*a)),h);ctx.restore();ctx.shadowBlur=0;
- if(locked||rare){
+ if(locked||rare||f.extra){
   const size=Math.max(12,Math.round(15*scale)),py=-h*.45-10;
-  coin(-size*1.6,py,size*.49);letter(s.value,size*.45,py,'#ffe973',size);
+  if(f.fake&&selfPlayer()?.until[11]>game.ms)letter('假鱼',0,py,'#ff8961',size);
+  else if(f.loot)letter(items[f.loot][0],0,py,'#74ffef',size);
+  else if(f.k===35||f.hunter||f.k>=27&&f.k<=33)letter(f.hunter?'食人鲨':s.name,0,py,f.k===29||f.hunter?'#ff9976':'#fff6b7',size);
+  else {coin(-size*1.6,py,size*.49);letter(s.value,size*.45,py,'#ffe973',size)}
  }
  ctx.restore()
 }
@@ -110,6 +113,9 @@ function rope(p,t,now){
    const sx=Math.max(16,Math.min(W-16,x+23*size)),sy=y-21*size;
    circle(sx,sy,11,'#064067');circle(sx,sy,11,c,1.8);letter('我',sx,sy,c,12)
   }
+  if(h?.speed>0&&(p.until[6]>t||p.until[21]>t)){
+   circle(x,y,(p.until[6]>t ? .118:.048)*depth,'#93ffec99',1.5)
+  }
   const r=17*size;
   circle(ax,ay,r+3,'#052740');circle(ax,ay,r,'#fcaa12');circle(ax,ay,r*.81,'#fff69d');circle(ax,ay,r*.68,'#145181');
   for(let i=0;i<6;i++){
@@ -141,7 +147,7 @@ function splash(e,t){
   const r=(big?125:64)*Math.sin(age*2.2)*(.56+(i%5)*.1);
   const a=i*2.4;coin(x+r*Math.cos(a),y+r*Math.sin(a)+age*age*65-25*age,big?7:4)
  }
- letter((e.steal?'抢夺 ':'')+'+'+e.value,x,y-age*76,mine?'#ffeb61':'#cbfaff',big?31:21);
+ letter(e.k===30?'道具入袋':(e.steal?'抢夺 ':'')+'+'+e.value,x,y-age*76,mine?'#ffeb61':'#cbfaff',big?31:21);
  ctx.restore()
 }
 function draw(now){
@@ -153,11 +159,12 @@ function draw(now){
  }
  shown=[];
  for(const f of [...game.fish].sort((a,b)=>Number(!!a.owner)-Number(!!b.owner))){
-  const im=images[f.k];if(t<f.t||!im.naturalWidth)continue;
-  const pos=position(f,t),w=species[f.k].width*scale;
+  const im=images[f.k];if(f.dead||t<f.t||!im.naturalWidth)continue;
+  const pos=position(f,t),w=species[f.k].width*scale*(f.pop?1+.55*Math.max(0,(t-f.puff)/(f.pop-f.puff)):1);
   const o={f,x:pos.x*W,y:boardY(pos.y),w,h:w*im.naturalHeight/im.naturalWidth,dir:pos.dir};
   shown.push(o);drawFish(o,now)
  }
+ festivalDraw(t,now);
  for(const p of [...game.players].sort((a,b)=>(a.id===me)-(b.id===me))){
   if(p.online&&['idle','play'].includes(game.phase))rope(p,lastAim,now)
  }
@@ -172,4 +179,4 @@ function cast(){
  if(!p||view||!['idle','play'].includes(game.phase)||visualHook(p,lastAim))return;
  command('cast',lastAim);sweep(280,920,.16,.057)
 }
-ocean.onpointerdown=e=>{if(e.isPrimary&&e.button===0)cast()};
+ocean.onpointerdown=e=>{if(e.isPrimary&&e.button===0){closeDeck();cast()}};
