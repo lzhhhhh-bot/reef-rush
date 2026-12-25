@@ -3,9 +3,9 @@ const $=id=>document.getElementById(id);
 const DURATION=300000, colors=['#ffbf68','#5cf6ef','#ff89bd','#98ff81','#c8a9ff','#ff8366','#8ccaff','#e5ff78','#fa9ef6','#64ffc5'];
 const species='小丑鱼 柠檬蝶鱼 蓝倒吊 锦鲤 狮子鱼 绿海龟 大白鲨 黄金龙鱼 赤焰龙王 红鲷 蓝彩鲳 镰鱼 河豚 粉鱿鱼 旗鱼 龙虾 白鲸 星海魔鬼鱼 锦斑隆头鱼 皇家拟雀鲷 鲭鱼 石斑鱼 暹罗斗鱼 海豚 豹纹鲨 虎鲸 冰晶鱼王'.split(' ').map((name,i)=>{
  const value=[20,25,30,85,75,95,180,300,580,35,30,40,50,65,145,100,155,260,40,25,45,60,80,125,165,190,450][i];
- return {name,value,hp:Math.ceil(2+Math.pow(value/13,.89)),width:[87,77,96,128,111,122,201,211,250,98,82,83,84,90,175,123,162,179,96,80,105,100,110,152,174,193,222][i]};
+ return {name,value,width:[87,77,96,128,111,122,201,211,250,98,82,83,84,90,175,123,162,179,96,80,105,100,110,152,174,193,222][i]};
 });
-const items=[['疾速','8 秒内自动收线速度翻倍',450,'bolt','#69f2ff'],['护钩','甩开对手，独占目标 4 秒',750,'shield','#9cf891'],['金网','下一尾渔获售价翻倍',800,'star','#ffe174']];
+const items=[['疾速','8 秒内带鱼回收速度翻倍',450,'bolt','#69f2ff'],['护钩','4 秒内防止别人截走渔获',750,'shield','#9cf891'],['金网','下一尾渔获售价翻倍',800,'star','#ffe174']];
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 function uid(n=14){return Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join('')}
 const me=uid();
@@ -18,7 +18,7 @@ function persist(){try{localStorage.setItem('reef.v1',JSON.stringify(wallet))}ca
 const find=id=>game.players.find(p=>p.id===id), selfPlayer=()=>find(me);
 const clock=()=>game.ms+(game.phase==='play'?Math.max(0,performance.now()-cursorTime):0);
 function player(id,name,seat,inv,ai=false){
- return {id,name,seat,inv:[...inv],ai,voice:id,online:true,mic:false,ack:0,ready:false,score:0,haul:0,steals:0,target:0,next:0,cool:0,until:[0,0,0],used:[0,0,0]};
+ return {id,name,seat,inv:[...inv],ai,voice:id,online:true,mic:false,ack:0,ready:false,score:0,haul:0,steals:0,target:0,hook:null,rest:0,until:[0,0,0],used:[0,0,0]};
 }
 const pool=[[0,1,2,9,10,11,12,13,18,19,20,21],[3,4,5,14,15,16,22,23,24],[6,17,25],[7,8,26]];
 const layout=[
@@ -29,7 +29,7 @@ const layout=[
  [22,.17,4],[9,.408,4],[1,.68,4],[11,.93,4]
 ];
 function spawn(slot,k,x,t=0){
- return {slot,id:++game.serial,k,hp:species[k].hp,x,t,last:''}
+ return {slot,id:++game.serial,k,x,t,owner:''}
 }
 function start(phase){
  const roster=game.players.filter(p=>p.online).map(p=>({...player(p.id,p.name,p.seat,p.id===me?wallet.inv:p.inv,p.ai),mic:p.mic,ack:p.ack}));
@@ -44,70 +44,144 @@ function practice(){
 // Parallel lanes share one drift per lane so schools keep their spacing.
 const drift=[.048,-.028,.04,-.033,.051];
 function position(f,t){
+ const p=f.owner&&find(f.owner);
+ if(p?.hook&&p.target===f.id)return point(p,p.hook,t);
  const row=layout[f.slot][2],v=drift[row];
  let x=f.x+v*(t-f.t)/1000;
- return {x,y:.191+row*.145+.028*Math.sin(t*.0014+f.slot*1.7),dir:Math.sign(v)}
+ return {x,y:.225+row*.165+.026*Math.sin(t*.0014+f.slot*1.7),dir:Math.sign(v)}
 }
-const target=p=>game.fish.find(f=>p.target===f.id);
-function strike(p,f,power){
- if(!f||game.phase!=='play')return;
- f.hp-=power;
- if(f.hp>0){f.last=p.id;return}
- const steal=!!f.last&&f.last!==p.id;
- const value=species[f.k].value*(p.until[2]?2:1);
+// World coordinates are shared across portrait and landscape clients.
+// Only the release time crosses the network. The host computes the shot.
+const WIDTH=1.55, LIMIT=1.23, CYCLE=4100, OUT=.00115, EMPTY=.00152;
+const stations=[.5,.35,.65,.43,.57,.27,.73,.39,.61,.535];
+const origin=p=>stations[p.seat]*WIDTH;
+const target=p=>p.target?game.fish.find(f=>p.target===f.id):null;
+function swing(p,t){
+ const phase=((t-p.rest)/CYCLE+(p.phase??p.seat*.237))%1;
+ return LIMIT*Math.asin(.944*Math.sin(phase*Math.PI*2))/Math.asin(.944)
+}
+function distance(h,t){return Math.max(0,h.d+h.speed*Math.max(0,t-h.at))}
+function point(p,h,t){
+ const d=distance(h,t);
+ return {x:(origin(p)+Math.sin(h.a)*d)/WIDTH,y:Math.cos(h.a)*d,dir:Math.sign(Math.sin(h.a))||1}
+}
+function returnHook(p,t,d,f=null){
+ const a=p.hook.a;
+ p.target=f?.id||0;
+ // A stolen fish travels toward its new winch along the intercept line.
+ const rate=f ? .00077/(1+species[f.k].value/136):EMPTY;
+ p.hook={a,d,at:t,speed:-rate*(f&&p.until[0]>t?2:1),rate};
+ if(!f)p.until[1]=0;
+ game.changed=true
+}
+function readyHook(p,t){
+ p.hook=null;p.target=0;p.until[1]=0;p.rest=t;game.changed=true
+}
+function land(p,f,t){
+ const steal=f.stolen===true,value=species[f.k].value*(p.until[2]?2:1);
  p.score+=value;p.haul++;p.steals+=+steal;p.until[2]=0;
- game.events.push({id:f.id,pid:p.id,t:game.ms,k:f.k,value,steal,...position(f,game.ms)});
+ game.events.push({id:f.id,pid:p.id,t,k:f.k,value,steal,x:stations[p.seat],y:.09});
  if(game.events.length>12)game.events.shift();
- for(const a of game.players)if(a.target===f.id){a.target=0;a.until[1]=0}
  renew(f,true)
 }
 function renew(f,caught){
- const row=layout[f.slot][2],dir=position(f,game.ms).dir;
+ const row=layout[f.slot][2],dir=Math.sign(drift[row]);
  const poolId=f.slot===5?3:[12,14].includes(f.slot)?2:[2,4,6,9,15].includes(f.slot)?1:0;
- let k=rnd(pool[poolId].filter(k=>k!==f.k));
- const x=position(f,game.ms).x;
- game.fish[f.slot]=spawn(f.slot,k,caught?x+drift[row]*1.4:dir>0?-.085:1.085,game.ms+(caught?1400:0));
- for(const p of game.players)if(p.target===f.id){p.target=0;p.until[1]=0}
+ const k=rnd(pool[poolId].filter(k=>k!==f.k));
+ const delay=caught?1250:0;
+ const x=f.x+drift[row]*(game.ms+delay-f.t)/1000;
+ game.fish[f.slot]=spawn(f.slot,k,x<-.085||x>1.085?(dir>0?-.085:1.085):x,game.ms+delay)
 }
 function action(p,cmd,arg){
  if(!p||!p.online)return;
  const t=game.ms;
  if(cmd==='ready'&&game.phase==='end'){p.ready=true;return}
  if(game.phase!=='play'||t>=DURATION)return;
- if(cmd==='aim'){
-  const f=game.fish.find(f=>f.id===arg);
-  if(!f||f.t>t||f.id===p.target||game.players.some(a=>a.target===arg&&a.until[1]>t))return;
-  p.target=arg;p.until[1]=0;p.next=Math.max(p.next,t+220)
- }else if(cmd==='pull'&&target(p)&&p.cool<=t){
-  p.cool=t+3000;strike(p,target(p),4)
+ if(cmd==='cast'&&!p.hook&&Number.isFinite(arg)){
+  const release=Math.min(t,Math.max(t-650,p.rest,arg));
+  const a=swing(p,release);
+  p.phase=((release-p.rest)/CYCLE+(p.phase??p.seat*.237))%1;
+  p.hook={a,d:0,at:t,speed:OUT};
+  game.changed=true
  }else if(cmd==='use'&&[0,1,2].includes(arg)&&p.inv[arg]>0&&!p.used[arg]&&p.target){
   p.inv[arg]--;p.used[arg]=1;p.until[arg]=arg===2?DURATION:t+(arg?4000:8000);
-  if(arg===1)for(const a of game.players)if(a!==p&&a.target===p.target)a.target=0
+  if(arg===0){
+   const h=p.hook;h.d=distance(h,t);h.at=t;h.speed=-2*h.rate
+  }
+ }
+}
+// Earliest contact with the moving body, including hits between simulation steps.
+function intercept(p,from,t){
+ const h=p.hook,u=point(p,h,from),v=point(p,h,t);
+ let best=Infinity,hit=null;
+ for(const f of game.fish){
+  if(f.t>t)continue;
+  const owner=f.owner&&find(f.owner);
+  if(owner&&(owner.until[1]>t||f.guard>t||distance(owner.hook,t)<.145))continue;
+  const q=position(f,from),r=position(f,t);
+  if(r.x<0||r.x>1)continue;
+  const rx=.017+species[f.k].width*.00055,ry=.019+species[f.k].width*.00029;
+  const x=(u.x-q.x)*WIDTH/rx,y=(u.y-q.y)/ry;
+  const dx=(v.x-r.x)*WIDTH/rx-x,dy=(v.y-r.y)/ry-y;
+  const b=x*dx+y*dy,c=x*x+y*y-1,a=dx*dx+dy*dy;
+  const disc=b*b-a*c;
+  if(c>0&&(disc<0||a===0||b>=0))continue;
+  const fraction=c<=0?0:c/(-b+Math.sqrt(disc));
+  if(fraction<=1&&fraction<best){best=fraction;hit=f}
+ }
+ if(!hit)return false;
+ const moment=from+best*(t-from),old=hit.owner&&find(hit.owner);
+ if(old){
+  returnHook(old,moment,distance(old.hook,moment));
+  hit.stolen=true;hit.guard=moment+430;
+  old.lost=moment
+ }
+ hit.owner=p.id;
+ returnHook(p,moment,distance(h,moment),hit);
+ return true
+}
+function step(from,t){
+ game.ms=t;
+ for(const f of game.fish){
+  if(f.owner){
+   if(find(f.owner)?.target!==f.id)renew(f,true);
+   continue
+  }
+  if(t>=f.t){const x=position(f,t).x;if(x<-.086||x>1.086)renew(f,false)}
+ }
+ for(const p of game.players){
+  if(!p.online){if(p.hook)readyHook(p,t);continue}
+  if(!p.hook){
+   if(p.ai&&t>=(p.think||1200+p.seat*720)){
+    action(p,'cast',t);p.think=t+2600+Math.random()*2200
+   }
+   continue
+  }
+  const h=p.hook,d=distance(h,t);
+  if(h.speed>0){
+   const wall=Math.min(.99/Math.cos(h.a),(h.a>0?WIDTH-origin(p):origin(p))/Math.max(.00001,Math.abs(Math.sin(h.a))));
+   const stop=Math.min(t,h.at+wall/OUT);
+   if(!intercept(p,Math.max(h.at,from),stop)&&d>=wall)returnHook(p,stop,wall)
+  }else if(d<=0){
+   const f=target(p);if(f)land(p,f,t);
+   readyHook(p,t)
+  }else if(p.target&&p.until[0]<=t&&-h.speed>h.rate){
+   h.d=d;h.at=t;h.speed=-h.rate
+  }
  }
 }
 function tick(){
  const now=performance.now();
  if(game.host!==me||game.phase!=='play')return;
- game.ms=Math.min(DURATION,game.ms+now-lastTick);
+ const end=Math.min(DURATION,game.ms+now-lastTick);
  lastTick=cursorTime=now;
- const t=game.ms;
- if(t>=DURATION){game.phase='end';game.endTime=Date.now();return}
- for(const f of game.fish){
-  const x=position(f,t).x;
-  if(x<-.086||x>1.086)renew(f,false)
- }
- for(const p of game.players){
-  if(!p.online)continue;
-  if(p.ai&&t>(p.think||1800)){
-   p.think=t+650+Math.random()*950;
-   if(!p.target)action(p,'aim',rnd(game.fish.filter(f=>f.t<t&&Math.abs(position(f,t).x-.5)<.4))?.id);
-   else if(Math.random()<.43)action(p,'pull')
-  }
-  if(p.target&&p.next<=t){p.next=t+(p.until[0]>t?175:350);strike(p,target(p),1)}
- }
+ while(game.ms<end)step(game.ms,Math.min(end,game.ms+20));
+ if(game.ms>=DURATION){game.phase='end';game.endTime=Date.now();game.changed=true}
 }
 function command(cmd,arg){
- if(!net&&game.phase==='idle'&&cmd==='aim'){game.phase='play';lastTick=cursorTime=performance.now()}
+ if(!net&&game.phase==='idle'&&cmd==='cast'){
+  selfPlayer().rest=-arg;arg=0;game.phase='play';lastTick=cursorTime=performance.now()
+ }
  if(net&&game.host!==me)net.command(cmd,arg);
  else {tick();action(selfPlayer(),cmd,arg);net?.snapshot()}
 }

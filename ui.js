@@ -134,7 +134,7 @@ async function enter(code,hosting){
 function leave(){
  Voice.stop();net?.close();net=null;hide();document.body.classList.remove('multi');
  if(location.hash)try{history.replaceState(null,'',location.pathname+location.search)}catch{}
- practice();lastPhase='';angle=0
+ practice();lastPhase='';lastAim=0
 }
 function askExit(){
  show('quit','退出房间？','<p>退出将停止语音，本局未结算的鱼不会出售。若你是房主，其他玩家会接管对局。</p><button class="wide gold" id="confirmExit">退出房间</button>');
@@ -189,22 +189,20 @@ $('online').onclick=()=>net?room():login();
 $('lines').onclick=room;$('exit').onclick=askExit;
 $('ranks').onclick=()=>show('rank','渔获榜','<div id="who" class="list">'+rows()+'</div><p>编号对应捕鱼绳，按渔获总价排名</p>');
 $('book').onclick=()=>show('book','海洋图鉴','<div class="atlas">'+species.map((s,i)=>'<div><img src="f'+i+'.webp">'+s.name+'<b>'+s.value+' 金</b></div>').join('')+'</div>');
-$('help').onclick=()=>show('help','捕鱼玩法','<p><b>点击鱼下钩</b><br>金色绳索是你的，自动收线消耗鱼的体力。点另一条鱼可换目标。</p><p><b>抢最后一下</b><br>瞄准别人的鱼，体力条变橙时点「收网」或空格，瞬间扣 4 点体力，冷却 3 秒。最后一击拿走整条鱼。</p><p><b>卖鱼买道具</b><br>每局 5 分钟，结束后自动卖鱼，金币可购买下局使用的补给。金币和道具保存在本机。</p><p><b>好友房语音</b><br>点击麦克风开关语音，切到后台会闭麦。扬声器控制收听和音效，联网时请保持页面在前台。</p>');
+$('help').onclick=()=>show('help','捕鱼玩法','<p><b>看准摆角出钩</b><br>金爪左右摆动。轻点海面任意位置、按「出钩」或空格，抓钩沿当前角度直行。碰到第一条鱼就夹住，触底或碰壁则空钩返回。</p><p><b>半路截鱼</b><br>大鱼回收得慢，预判对手的回收路线，直接钩中鱼就能抢走。靠近绞盘后不能再抢，拉回绞盘才计分。</p><p><b>卖鱼买道具</b><br>每局 5 分钟，结束后自动卖鱼，金币可购买下局使用的补给。金币和道具保存在本机。</p><p><b>好友房语音</b><br>点击麦克风开关语音，切到后台会闭麦。扬声器控制收听和音效，联网时请保持页面在前台。</p>');
 $('powers').innerHTML=items.map(([n,d,v,k,c],i)=>'<button class="skill" id="item'+i+'" style="--t:'+c+'" title="'+d+'"><i>'+icon(k)+'</i>'+n+'<small></small></button>').join('');
 items.forEach((it,i)=>$('item'+i).onclick=()=>{
  const p=selfPlayer();if(!p)return;
  if(p.used[i])return toast('这件道具本局已经使用');
  if(!wallet.inv[i])return toast(it[1]+'，结算后可在商店购买');
- if(!p.target)return toast('先点击一条鱼下钩');
+ if(!p.target)return toast('钩到鱼后才能使用');
  command('use',i)
 });
-$('pull').onclick=()=>{
- const p=selfPlayer();if(!p?.target)return toast('先点击一条鱼下钩');
- if(p.cool<=clock()){command('pull');sweep(570,85,.24,.10);sweep(240,89,.15,.08,.09)}
-};
+$('pull').onpointerdown=e=>{if(e.isPrimary&&e.button===0)cast()};
+$('pull').onclick=e=>{if(!e.detail)cast()};
 addEventListener('keydown',e=>{
  if(e.key==='Escape')$('close')?.click();
- if(e.code==='Space'&&!view&&!e.repeat){e.preventDefault();$('pull').click()}
+ if(e.code==='Space'&&!view&&!e.repeat){e.preventDefault();cast()}
 });
 function setHtml(id,s){const el=$(id);if(el&&el._prev!==s){el._prev=s;el.innerHTML=s}}
 function hud(){
@@ -245,10 +243,12 @@ function hud(){
   $('lines').textContent=(net.direct()?'直连 · ':'')+n+' 条中继';
   if($('linkInfo'))$('linkInfo').textContent='直连 '+net.direct()+' 人 · '+(n?'中继 '+n+'/2 在线':'中继连接中…')+' · 上限 10 人';
  }
- const f=target(p);
- $('tips').textContent=phase==='idle'?'点击鱼群下钩 · 看准时机收网':phase!=='play'?'':net&&game.host!==me&&Date.now()-net.lastState>2600?'正在恢复连接…':!f?'点击下一条鱼':species[f.k].name+' · '+(p.until[1]>t?'护钩中':f.hp<=4?'收网时机！':'体力 '+f.hp);
- $('cool').textContent=p.cool>t?((p.cool-t)/1000).toFixed(1):'';
- $('pull').classList.toggle('hot',!!f&&f.hp<=4&&p.cool<=t);
+ const f=target(p),h=visualHook(p,t);
+ const busy=!!h;
+ const status=f?species[f.k].name+' · '+(p.until[1]>t?'护钩中':f.stolen?'截获回收':'回收中'):h?.speed>0?'出钩中':p.lost&&t-p.lost<1250?'鱼被截走了！':busy?'空钩回收':'看准摆角 · 轻点出钩';
+ $('tips').textContent=phase==='idle'?'看准摆角 · 轻点海面出钩':phase!=='play'?'':net&&game.host!==me&&Date.now()-net.lastState>2600?'正在恢复连接…':status;
+ $('pull').disabled=busy;
+ $('pull').querySelector('b').textContent=busy?h.speed>0?'放线':'回收':'出钩';
  items.forEach((_,i)=>{
   const b=$('item'+i),active=p.until[i]>t;
   b.classList.toggle('active',active);

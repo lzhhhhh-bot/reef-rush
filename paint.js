@@ -2,14 +2,13 @@
 const ocean=$('ocean'),ctx=ocean.getContext('2d');
 const images=species.map((_,i)=>{const im=new Image();im.src='f'+i+'.webp';return im});
 const tau=Math.PI*2;
-let W,H,scale,base,shown=[],angle=0,hover=0;
+let W,H,scale,topY,depth,shown=[],lastAim=0,lastGrab=0;
 function resize(){
  W=innerWidth;H=innerHeight;const d=Math.min(devicePixelRatio,1.7);
  ocean.width=W*d;ocean.height=H*d;ctx.setTransform(d,0,0,d,0,0);
  scale=Math.min(W/1140,H/670);
  if(W<670&&H>W)scale=Math.min(.85,W/760);
- const r=$('base').getBoundingClientRect();
- base={x:r.left+r.width*.5,y:r.top+r.width*.56}
+ topY=Math.max(W<=660&&H>480?118:70,H*.12);depth=H-topY-Math.max(H<500?54:90,H*.125);
 }
 addEventListener('resize',resize);resize();
 function circle(x,y,r,color,stroke=0){
@@ -28,7 +27,7 @@ function coin(x,y,r){
 }
 function drawFish(o,now){
  const {f,x,y,w,h,dir}=o,s=species[f.k],rare=s.value>=200;
- const locked=game.players.some(p=>p.target===f.id);
+ const locked=f.owner&&find(f.owner);
  ctx.save();ctx.translate(x,y);
  const a=now*.002+f.id;
  if(rare){
@@ -42,36 +41,85 @@ function drawFish(o,now){
    sparkle(-dir*w*(u*1.04-.41),Math.sin(i*21+a)*h*.54,(1-u)*w*.036)
   }
  }
- if(hover===f.id){ctx.shadowBlur=13;ctx.shadowColor='#fff'}
+ if(locked&&locked.until[1]>game.ms)circle(0,0,w*.51,'#87ffc7',2);
  ctx.save();ctx.scale(dir,1);ctx.rotate(Math.sin(a)*.062);
  ctx.drawImage(images[f.k],-w*.5,-h*.5,w*(1+.02*Math.cos(3*a)),h);ctx.restore();ctx.shadowBlur=0;
- if(locked||rare||hover===f.id){
+ if(locked||rare){
   const size=Math.max(12,Math.round(15*scale)),py=-h*.45-10;
   coin(-size*1.6,py,size*.49);letter(s.value,size*.45,py,'#ffe973',size);
  }
- if(locked||f.hp<s.hp){
-  const len=Math.max(38,Math.min(w*.85,86)),y=h*.47+5;
-  ctx.fillStyle='#002440';ctx.fillRect(-len/2-2,y-2,len+4,9);
-  ctx.fillStyle=f.hp<=4?'#ff8f47':'#70fbdb';ctx.fillRect(-len/2,y,len*f.hp/s.hp,5)
- }
  ctx.restore()
 }
-function rope(p,o,t){
- const mine=p.id===me,c=mine?'#ffda39':colors[p.seat];
- const ax=mine?base.x:p.seat%2?W-13:13,ay=mine?base.y:H*(.28+Math.floor(p.seat/2)*.114);
- ctx.save();ctx.beginPath();ctx.moveTo(ax,ay);ctx.quadraticCurveTo((ax+o.x)/2,(ay+o.y)/2+23+5*Math.sin(t*.005),o.x,o.y);
- ctx.lineCap='round';ctx.lineWidth=mine?7:3;ctx.strokeStyle='#00162abd';ctx.stroke();
- ctx.strokeStyle=c;ctx.lineWidth=mine?4.5:1.6;ctx.stroke();
+function boardY(y){return topY+y*depth}
+function aimTime(){return game.phase==='idle'?performance.now()-cursorTime:clock()}
+function visualHook(p,t){
+ if(p.hook)return p.hook;
+ const c=p.id===me&&net?.pending.find(a=>a.cmd==='cast'&&a.round===game.round);
+ return c?{a:swing(p,c.arg),at:c.arg,d:0,speed:OUT}:null
+}
+// Brass jaws pivot around the shackle. White bevels and navy outlines keep
+// the moving tips readable even in front of bright schools.
+function claw(x,y,a,size,closed){
+ ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.scale(size,size);
+ const grad=ctx.createLinearGradient(-6,-12,5,12);
+ grad.addColorStop(0,'#fffdc3');grad.addColorStop(.35,'#ffbf26');grad.addColorStop(.63,'#fff799');grad.addColorStop(1,'#f2810e');
+ ctx.lineJoin='round';ctx.strokeStyle='#48200b';ctx.lineWidth=2;
+ for(const side of [-1,1]){
+  ctx.save();ctx.scale(side,1);ctx.translate(4,-12);
+  ctx.rotate(closed ? .13 : -.42);
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(11,6);ctx.lineTo(15,17);ctx.lineTo(10,26);ctx.lineTo(4,29);
+  ctx.lineTo(9,17);ctx.lineTo(6,10);ctx.lineTo(-2,6);ctx.closePath();
+  ctx.fillStyle=grad;ctx.fill();ctx.stroke();
+  circle(10,9,2.6,'#673309');circle(10,9,1.5,'#ffef80');
+  ctx.restore()
+ }
+ ctx.fillStyle='#1269a0';ctx.fillRect(-6,-22,12,12);ctx.strokeRect(-6,-22,12,12);
+ circle(0,-12,8,'#44210a');circle(0,-12,6.5,grad);circle(0,-12,4,'#044366');circle(0,-12,2.6,'#5fffee');
+ ctx.restore()
+}
+function rope(p,t,now){
+ const mine=p.id===me,h=visualHook(p,t),held=target(p);
+ if(!mine&&!h)return;
+ const c=mine?'#ffd137':colors[p.seat],ax=stations[p.seat]*W,ay=topY;
+ const a=h?h.a:swing(p,t);
+ const dx=Math.sin(a)*W/WIDTH,dy=Math.cos(a)*depth,len=Math.hypot(dx,dy);
+ const dir=Math.atan2(-dx,dy);
+ const size=Math.max(.62,Math.min(1.42,scale)),rest=Math.min(66*size,depth*.108);
+ const d=h?Math.max(0,distance(h,t)):0;
+ const line=h?Math.max(rest,d*len):rest;
+ const x=ax+dx*line/len,y=ay+dy*line/len;
+ ctx.save();
+ if(mine&&!h){
+  // A short guide only shows bearing, never the target or predicted hit.
+  for(let i=0;i<4;i++){
+   const offset=rest+(32+i*12)*size;
+   ctx.globalAlpha=1-i*.17;
+   const gx=ax+dx*offset/len,gy=ay+dy*offset/len;
+   circle(gx,gy,4*size,'#0a3846a8');circle(gx,gy,2.8*size,'#fff9a8')
+  }
+  ctx.globalAlpha=1
+ }
+ ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(x,y);ctx.lineCap='round';
+ ctx.lineWidth=mine?6:3;ctx.strokeStyle='#00162ac9';ctx.stroke();
+ ctx.strokeStyle=c;ctx.lineWidth=mine?4.1:1.65;ctx.stroke();
  if(mine){
-  ctx.strokeStyle='#ffffe4';ctx.lineWidth=2.3;ctx.setLineDash([5,8]);ctx.lineDashOffset=t*.04;ctx.stroke();ctx.setLineDash([]);
-  angle=Math.atan2(o.x-ax,ay-o.y);
-  const r=Math.min(47,Math.max(18,o.w*.285));
-  circle(o.x,o.y,r,'#522a1f99',5);circle(o.x,o.y,r,c,2);
-  for(let i=0;i<4;i++){const a=i*Math.PI/2+t*.002;circle(o.x+Math.cos(a)*r,o.y+Math.sin(a)*r,3,'#ffffec')}
-  circle(o.x,o.y,5,'#fff');circle(o.x,o.y,3,'#ff9f14');
-  const x=o.x+r*.85,y=o.y-r*.72;circle(x,y,12,'#095078');circle(x,y,12,c,2);letter('我',x,y,c,13)
+  ctx.strokeStyle='#fff6bb';ctx.lineWidth=2.1;ctx.setLineDash([5,7]);ctx.lineDashOffset=now*(h?.speed>0?-.12:.076);ctx.stroke();ctx.setLineDash([]);
+  const k=held?Math.min(1.6,1+species[held.k].width/410):1;
+  claw(x,y,dir,size*k,!!held);
+  if(h&&line>rest*1.5){
+   const sx=Math.max(16,Math.min(W-16,x+23*size)),sy=y-21*size;
+   circle(sx,sy,11,'#064067');circle(sx,sy,11,c,1.8);letter('我',sx,sy,c,12)
+  }
+  const r=17*size;
+  circle(ax,ay,r+3,'#052740');circle(ax,ay,r,'#fcaa12');circle(ax,ay,r*.81,'#fff69d');circle(ax,ay,r*.68,'#145181');
+  for(let i=0;i<6;i++){
+   const b=i*tau/6+(h?line*.05:dir);
+   circle(ax+Math.cos(b)*r*.5,ay+Math.sin(b)*r*.5,r*.1,'#67eaff')
+  }
+  circle(ax,ay,r*.31,'#ffd444');circle(ax,ay,r*.16,'#653808')
  }else{
-  circle(ax,ay,11,c);letter(p.seat+1,ax,ay,'#fff',13);circle(o.x,o.y,5,c,2)
+  circle(ax,ay,9,c);letter(p.seat+1,ax,ay,'#fff',11);
+  circle(x,y,9,'#042240');circle(x,y,9,c,2);letter(p.seat+1,x,y,c,11)
  }
  ctx.restore()
 }
@@ -79,7 +127,7 @@ let noticed=new Set(),noticeTimer;
 function splash(e,t){
  const age=(t-e.t)/1160;
  if(age>1||age<0)return;
- const x=e.x*W,y=e.y*H,big=species[e.k].value>=200,mine=e.pid===me;
+ const x=e.x*W,y=boardY(e.y)+26,big=species[e.k].value>=200,mine=e.pid===me;
  if(!noticed.has(e.id)){
   noticed.add(e.id);
   if(mine||big)catchSound(e,big,mine);
@@ -98,36 +146,30 @@ function splash(e,t){
 }
 function draw(now){
  ctx.clearRect(0,0,W,H);
- const t=clock();
+ const t=clock();lastAim=aimTime();
  for(let i=0;i<47;i++){
   const x=(i*.618%1)*W+9*Math.sin(now*.0008+i),y=H-((i*131+now*(.012+.005*(i%5)))%(H+15));
   circle(x,y,i%4+1,'#cdffff50',1);circle(x-1,y-1,.94,'#f6ffff82')
  }
  shown=[];
- for(const f of game.fish){
+ for(const f of [...game.fish].sort((a,b)=>Number(!!a.owner)-Number(!!b.owner))){
   const im=images[f.k];if(t<f.t||!im.naturalWidth)continue;
   const pos=position(f,t),w=species[f.k].width*scale;
-  const o={f,x:pos.x*W,y:pos.y*H+(game.phase==='play'?0:5*Math.sin(now*.0016+f.id)),w,h:w*im.naturalHeight/im.naturalWidth,dir:pos.dir};
+  const o={f,x:pos.x*W,y:boardY(pos.y),w,h:w*im.naturalHeight/im.naturalWidth,dir:pos.dir};
   shown.push(o);drawFish(o,now)
  }
  for(const p of [...game.players].sort((a,b)=>(a.id===me)-(b.id===me))){
-  const o=shown.find(o=>o.f.id===p.target);if(o)rope(p,o,now)
+  if(p.online&&['idle','play'].includes(game.phase))rope(p,lastAim,now)
  }
- $('gun').style.transform='rotate('+angle+'rad)';
+ const grabbed=selfPlayer()?.target||0;
+ if(grabbed&&grabbed!==lastGrab){sweep(215,85,.12,.12);sweep(970,490,.09,.053,.03)}
+ lastGrab=grabbed;
  for(const e of game.events)splash(e,t);
  requestAnimationFrame(draw)
 }
-function hit(e){
- let closest=1.03,best;
- for(const o of shown){
-  const d=Math.hypot((e.clientX-o.x)/Math.max(24,o.w*.55),(e.clientY-o.y)/Math.max(23,o.h*.58));
-  if(d<closest){closest=d;best=o.f}
- }
- return best
+function cast(){
+ const p=selfPlayer();
+ if(!p||view||!['idle','play'].includes(game.phase)||visualHook(p,lastAim))return;
+ command('cast',lastAim);sweep(280,920,.16,.057)
 }
-ocean.onpointermove=e=>{hover=hit(e)?.id||0;if(!selfPlayer()?.target)angle=Math.atan2(e.clientX-base.x,base.y-e.clientY)};
-ocean.onpointerdown=e=>{
- const f=hit(e);if(!f)return;
- if(game.players.some(p=>p.id!==me&&p.target===f.id&&p.until[1]>game.ms))return toast('这条鱼有护钩保护');
- command('aim',f.id);sweep(300,980,.145,.057)
-};
+ocean.onpointerdown=e=>{if(e.isPrimary&&e.button===0)cast()};

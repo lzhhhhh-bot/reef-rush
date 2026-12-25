@@ -24,7 +24,7 @@ class Table {
   const bytes=s=>new TextEncoder().encode(s);
   const digest=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',bytes(s+this.code)));
   this.key=await crypto.subtle.importKey('raw',await digest('reef.secret.v1'),'AES-GCM',false,['encrypt','decrypt']);
-  this.topic='reefrush/v1/'+Array.from((await digest('reef.topic.v1')).slice(0,16),v=>v.toString(16).padStart(2,'0')).join('');
+  this.topic='reefrush/claw2/'+Array.from((await digest('reef.topic.v1')).slice(0,16),v=>v.toString(16).padStart(2,'0')).join('');
   if(net!==this)return;
   for(const url of brokers){
    const c=mqtt.connect(url,{keepalive:15,queueQoSZero:false,clientId:'rr'+uid(),connectTimeout:11000,reconnectPeriod:4000,timerVariant:'native'});
@@ -145,8 +145,8 @@ class Table {
  }
  snapshot(){
   if(game.host!==me)return;
-  this.nextState=Date.now()+(game.phase==='play'?275:850);
-  game.rev++;accounting();Voice.sync(game,me);
+  this.nextState=Date.now()+(game.phase==='play'?215:850);
+  game.changed=false;game.rev++;accounting();Voice.sync(game,me);
   this.send({type:'state',g:game})
  }
  pulse(){
@@ -170,7 +170,7 @@ class Table {
   if(game.host===me){
    for(const p of game.players)if(p.id!==me&&now-(this.heard.get(p.id)||0)>5300){p.online=false;p.mic=false;p.target=0}
    game.players=game.players.filter(a=>a.online||now-this.heard.get(a.id)<25000);
-   if(now>=this.nextState)this.snapshot()
+   if(game.changed||now>=this.nextState)this.snapshot()
   }
  }
  connected(){return this.links.some(c=>c.live)||this.direct()>0}
