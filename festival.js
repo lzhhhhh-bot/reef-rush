@@ -157,4 +157,7 @@ function festivalDraw(t,now){
  }
 }
 hud();requestAnimationFrame(draw);
+setInterval(()=>{tick();net?.pulse()},50);
+setInterval(hud,100);
+$('sea').inert=false;
 if(location.hash.startsWith('#join='))login(location.hash.slice(6));

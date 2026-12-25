@@ -243,5 +243,3 @@ function hud(){
  $('pull').querySelector('b').textContent=busy?h.speed>0?'放线':'回收':'出钩';
  festivalHud(p,t)
 }
-setInterval(()=>{tick();net?.pulse()},50);
-setInterval(hud,100);
